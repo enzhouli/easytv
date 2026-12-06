@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -52,11 +52,14 @@ jobs:
       - name: Build mobile arm64 debug APK (full edition)
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleMobileArm64_v8aDebug -PfullEdition=true --no-daemon --console=plain
+          ./gradlew :app:assembleArm64_v8aDebug -PfullEdition=true --no-daemon --console=plain
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: webhtv-mobile-arm64-debug
-          path: app/build/outputs/apk/**/debug/*.apk
-          if-no-files-found: error
+      - name: Upload APK to fixed release (bypasses Actions artifact storage quota)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)
+          echo "apk: $APK"
+          test -n "$APK"
+          gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --title "Latest APK build" --notes "Rolling release holding the newest easytv APK build; the asset is overwritten on every build."
+          gh release upload apk-latest "$APK" --clobber
